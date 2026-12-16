@@ -991,7 +991,7 @@ async function disablePush(){
  if(supabase&&json&&json.endpoint)await supabase.from('push_subscriptions').delete().eq('endpoint',json.endpoint);
 }
 function PushPrompt({user,notify}){
- const[state,setState]=useState('hide'),[busy,setBusy]=useState(false);
+ const[state,setState]=useState('hide'),[busy,setBusy]=useState(false),[failed,setFailed]=useState(false);
  const key='sn_push_prompt:'+(user.id||'anon');
  useEffect(()=>{let cancelled=false,timer=null;
   (async()=>{
@@ -1010,7 +1010,7 @@ function PushPrompt({user,notify}){
  function laterForAWeek(){try{localStorage.setItem(key,String(Date.now()+7*86400000))}catch(error){}setState('hide')}
  async function turnOn(){setBusy(true);
   try{await enablePush(user);setState('hide');notify('Notifications are on for this device.')}
-  catch(error){if(typeof Notification!=='undefined'&&Notification.permission==='denied'){setState('blocked')}notify(error.message||'Notifications could not be turned on.',true)}
+  catch(error){if(typeof Notification!=='undefined'&&Notification.permission==='denied'){setState('blocked')}else setFailed(true);notify(error.message||'Notifications could not be turned on.',true)}
   finally{setBusy(false)}
  }
  if(state==='hide')return null;
@@ -1020,9 +1020,9 @@ function PushPrompt({user,notify}){
    {state==='ask'?<>
     <h2>Turn on notifications</h2>
     <p>Get a pop-up the moment somebody replies to an issue or raises a new one, even when Store Notes is closed.</p>
-    <p className="pushModalNote">Do this once on each device you use. Your phone and your computer are separate.</p>
+    <p className="pushModalNote">This is required. Do it once on each device you use; your phone and your computer are separate.</p>
     <button className="primary" disabled={busy} onClick={turnOn}>{busy?'Turning on\u2026':'Turn on notifications'}</button>
-    <button className="linkBtn" disabled={busy} onClick={laterThisSession}>Not now</button>
+    {failed&&<><p className="pushModalNote">This device could not register with the push service. Check the internet connection and try again, or carry on and set it up later.</p><button className="linkBtn" disabled={busy} onClick={laterThisSession}>Continue without notifications</button></>}
    </>:<>
     <h2>Notifications are blocked</h2>
     <p>This device refused notifications earlier, so the app can no longer ask. You can still switch them back on yourself.</p>
