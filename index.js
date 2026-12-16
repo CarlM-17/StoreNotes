@@ -1505,6 +1505,21 @@ function App(){
   }catch{setStoreIssues([]);setStoreIssuesReady(false)}
  }
  useEffect(()=>{if(session&&user.id)reloadStoreIssues()},[session,user.id]);
+ useEffect(()=>{if(!supabase||!session||!user.id)return;
+  const channel=supabase.channel('issue-comment-alerts-'+user.id)
+   .on('postgres_changes',{event:'INSERT',schema:'public',table:'store_issue_comments'},({new:row})=>{
+    if(!row||row.user_id===user.id)return;
+    const author=people.find(entry=>entry.id===row.user_id);
+    notify((author?author.full_name:'Someone')+' replied on a store issue.');
+   }).subscribe();
+  return()=>{supabase.removeChannel(channel)}},[session,user.id,people]);
+ useEffect(()=>{if(!storeIssues.length)return;
+  const wanted=new URLSearchParams(location.search).get('issue');
+  if(!wanted)return;
+  const found=storeIssues.find(row=>row.id===wanted);
+  if(found){setSelectedIssue(found);setPage('issues')}
+  try{history.replaceState(null,'',location.pathname)}catch(error){}
+ },[storeIssues]);
  useEffect(()=>{if(!supabase||!session||!user.id||!storeIssuesReady)return;const channel=supabase.channel('store-issues-live-'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'store_issues'},()=>reloadStoreIssues()).subscribe();return()=>{supabase.removeChannel(channel)}},[session,user.id,storeIssuesReady]);
  async function saveStoreIssue(form,photos=[]){
   if(user.role!=='store_manager'&&user.role!=='regional_manager')throw new Error('Only a Store Manager or Regional Manager can raise an issue.');
@@ -1800,21 +1815,6 @@ function FindingsPage({mode='all'}){
 
 
 function Admin({kind}){const[tab,setTabState]=useState(adminTab),setTab=value=>{adminTab=value;setTabState(value)};if(kind==='users')return <main className="content"><div className="pageTitle"><div><span className="eyebrow">Regional Manager</span><h1>Users & Store Access</h1><p>Role and store assignments are enforced by database security.</p></div></div><section className="panel table"><div className="tableRow header"><span>Name</span><span>Role</span><span>Assigned stores</span><span>Active</span></div>{people.map(p=><div className="tableRow" key={p.id}><strong>{p.full_name}</strong><span>{roleName(p.role)}</span><span>{p.role==='regional_manager'?'All stores':access.filter(a=>a.user_id===p.id).length+' store(s)'}</span><span className="activeDot">● Active</span></div>)}<div className="notice"><AlertTriangle/><p>Authentication accounts are provisioned only through the trusted local admin workflow. Secret keys never enter this browser app.</p></div></section></main>;return <main className="content"><div className="pageTitle"><div><span className="eyebrow">Regional Manager</span><h1>Settings</h1><p>Manage the shared categories used by Store Projects and Store Issues, storage estimates, and setup resources.</p></div></div><div className="settingsTabs"><button className={tab==='categories'?'active':''} onClick={()=>setTab('categories')}>Categories</button><button className={tab==='storage'?'active':''} onClick={()=>setTab('storage')}>Storage</button><button className={tab==='setup'?'active':''} onClick={()=>setTab('setup')}>Setup</button></div>{tab==='categories'?<CategoryEditor cats={cats} onAdd={addCategory} onRename={renameCategory}/>:tab==='storage'?<><section className="panel settingsPanel"><h2>Admin Storage</h2><StorageUsage notify={notify}/><div className="notice good"><CheckCircle2/><p>Photos are resized to 800 pixels and compressed to about 80 KB of WebP before upload. A 320-pixel thumbnail is saved beside each one and used in every list.</p></div></section><ThumbnailBackfill notify={notify}/></>:<section className="panel settingsPanel"><h2>Supabase Setup</h2><p>Download the complete schema, Row Level Security, storage policies, indexes, and current store configuration.</p><div className="stack"><a className="secondary" href="/setup.sql" download><Download/> Download setup.sql</a><a className="secondary" href="/README.md" download><Download/> Download setup guide</a></div></section>}</main>}
- useEffect(()=>{if(!supabase||!session||!user.id)return;
-  const channel=supabase.channel('issue-comment-alerts-'+user.id)
-   .on('postgres_changes',{event:'INSERT',schema:'public',table:'store_issue_comments'},({new:row})=>{
-    if(!row||row.user_id===user.id)return;
-    const author=people.find(entry=>entry.id===row.user_id);
-    notify((author?author.full_name:'Someone')+' replied on a store issue.');
-   }).subscribe();
-  return()=>{supabase.removeChannel(channel)}},[session,user.id,people]);
- useEffect(()=>{if(!storeIssues.length)return;
-  const wanted=new URLSearchParams(location.search).get('issue');
-  if(!wanted)return;
-  const found=storeIssues.find(row=>row.id===wanted);
-  if(found){setSelectedIssue(found);setPage('issues')}
-  try{history.replaceState(null,'',location.pathname)}catch(error){}
- },[storeIssues]);
  let body=page==='home'?<Dashboard/>:page==='stores'?<StoresPage/>:page==='findings'?<FindingsPage/>:page==='issues'?<StoreIssuesPage rows={storeIssues} stores={storeLookup} cats={cats} user={user} ready={storeIssuesReady} onAdd={()=>setAddIssue(true)} onOpen={setSelectedIssue}/>:page==='substandard'?<SubstandardPage rows={substandards} stores={storeLookup} user={user} ready={substandardReady} onAdd={()=>setAddSubstandard(true)} onOpen={setSelectedSubstandard} focus={substandardFocus} people={people} access={access} onMoveDate={moveSubstandardDate} onAcknowledgeDate={acknowledgeSubstandardDate} onFixDate={fixSubstandardDate}/>:page==='tasks'?<FindingsPage mode="tasks"/>:page==='verification'?<FindingsPage mode="verification"/>:page==='analytics'?<Analytics/>:page==='manual'?<Manual/>:page==='send-many'&&user.role==='regional_manager'?<SendManyPage stores={stores} cats={cats} people={people} access={access} onSend={sendManyFindings} notify={notify}/>:page==='notes-entry'&&user.role==='regional_manager'?<NotesEntryAccess/>:page==='users'?<Admin kind="users"/>:<Admin kind="settings"/>;
  const canRaiseIssue=user.role==='store_manager'||user.role==='regional_manager';
  const mobileItems=page==='substandard'?[['home','Home',Home],['stores','Stores',Store],['substandard','Substandard',AlertTriangle],['tasks','My Tasks',CheckCircle2],['more','More',MoreHorizontal]]:page==='issues'&&canRaiseIssue?[['home','Home',Home],['stores','Stores',Store],['addIssue','Raise',Plus],['tasks','My Tasks',ClipboardList],['more','More',MoreHorizontal]]:canCreateFinding?[['home','Home',Home],['stores','Stores',Store],['add','Add',Plus],['tasks','My Tasks',ClipboardList],['more','More',MoreHorizontal]]:[['home','Home',Home],['stores','Stores',Store],['findings','Store Project',ClipboardList],['tasks','My Tasks',CheckCircle2],['more','More',MoreHorizontal]];
