@@ -1099,7 +1099,7 @@ function StoreIssueDetail({item,stores,cats,people,user,onBack,onComment,onStatu
   return()=>{supabase.removeChannel(channel)}},[item.id,people]);
  async function addComment(){
   if(!comment.trim())return;setBusy(true);
-  try{await onComment(item,comment.trim());setComments(current=>[...current,{id:crypto.randomUUID(),comment:comment.trim(),created_at:new Date().toISOString(),profiles:{full_name:user.full_name,role:user.role}}]);setComment('')}
+  try{const saved=await onComment(item,comment.trim());const row={id:saved&&saved.id||crypto.randomUUID(),comment:comment.trim(),created_at:saved&&saved.created_at||new Date().toISOString(),...(saved||{}),profiles:{full_name:user.full_name,role:user.role}};setComments(current=>current.some(entry=>entry.id===row.id)?current:[...current,row]);setComment('')}
   catch(error){notify(error.message,true)}finally{setBusy(false)}
  }
  async function postUpdate(){
@@ -1616,8 +1616,10 @@ function App(){
   setStoreIssues(x=>x.map(row=>row.id===item.id?updated:row));setSelectedIssue(updated);notify('Update posted.');
  }
  async function addIssueComment(item,comment){
-  if(supabase){const{error}=await supabase.from('store_issue_comments').insert({issue_id:item.id,user_id:user.id,comment});if(error)throw error}
+  let saved=null;
+  if(supabase){const{data,error}=await supabase.from('store_issue_comments').insert({issue_id:item.id,user_id:user.id,comment}).select().single();if(error)throw error;saved=data}
   notify('Comment added.');
+  return saved;
  }
  async function deleteStoreIssue(){
   if(user.role!=='regional_manager'){notify('Only the Regional Manager can delete an issue.',true);return}
